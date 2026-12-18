@@ -4177,7 +4177,7 @@ function renderFolhaPonto(){
       <button class="pcp-tab ${pontoModo==='colab'?'on':''}" onclick="pontoSetModo('colab')">Colaboradores</button>
       <button class="pcp-tab ${pontoModo==='feriados'?'on':''}" onclick="pontoSetModo('feriados')">Feriados</button>
     </div>
-    ${pontoModo==='relatorio'?`<div class="pcp-exp"><button class="btnprim" onclick="pontoExportPDF()">📄 Folha para assinar</button></div>`:""}
+    ${pontoModo==='relatorio'?`<div class="pcp-exp"><button class="btnghost" onclick="feriasAbrir()">🏖️ Lançar férias</button><button class="btnprim" onclick="pontoExportPDF()">📄 Folha para assinar</button></div>`:""}
   </div><div id="ponto-inner"></div>`;
   if(pontoModo==="colab") renderPontoColab();
   else if(pontoModo==="feriados") renderPontoFeriados();
@@ -4387,7 +4387,7 @@ function abrirAbono(colId, ds){
   const a=abonos[colId+"|"+ds]||{}; const c=colaboradores.find(x=>x.id===colId);
   const dias=["dom","seg","ter","qua","qui","sex","sáb"]; const dow=new Date(ds+"T12:00:00").getDay();
   const tipo=a.tipo||"dia"; const minTxt=a.min?m2hm(a.min):"02:00";
-  const motivos=["Atestado médico","Atestado odontológico","Declaração de comparecimento","Falta justificada","Outro"];
+  const motivos=["Atestado médico","Atestado odontológico","Declaração de comparecimento","Falta justificada","Férias","Outro"];
   $("ocmodal2").innerHTML=`<div class="modal-card" style="max-width:380px">
     <h3 class="modal-h">Abonar · ${(+ds.slice(8))} ${dias[dow]}</h3>
     <div class="modal-sec">${esc(c?c.nome:"")}</div>
@@ -4406,6 +4406,40 @@ function abrirAbono(colId, ds){
     </div>
   </div>`;
   $("ocmodal2").style.display="flex";
+}
+function feriasAbrir(){
+  const ativos=pontoColAtivos();
+  if(!ativos.length){ alert("Nenhum colaborador cadastrado."); return; }
+  $("ocmodal2").innerHTML=`<div class="modal-card" style="max-width:420px">
+    <h3 class="modal-h">Lançar férias</h3>
+    <div class="grid g2">
+      <div class="field"><label>Início</label><input type="date" id="fer-ini" value="2026-12-22"></div>
+      <div class="field"><label>Retorno</label><input type="date" id="fer-fim" value="2027-01-04"></div>
+    </div>
+    <div class="modal-sec">Colaboradores</div>
+    <div class="ferias-lista">${ativos.map(c=>`<label class="chkrow"><input type="checkbox" class="fer-col" value="${c.id}" checked> <b>${esc(c.nome)}</b></label>`).join("")}</div>
+    <div class="muted" style="font-size:12px;margin-top:8px">Lança abono "Férias" em cada dia do período, incluindo fins de semana. Dias que já têm abono não são alterados.</div>
+    <div class="modal-foot"><button class="btnlink" onclick="closeAbono()">Cancelar</button><button class="btnprim" onclick="feriasSalvar()">Lançar férias</button></div>
+  </div>`;
+  $("ocmodal2").style.display="flex";
+}
+function feriasSalvar(){
+  const ini=val("fer-ini"), fim=val("fer-fim");
+  if(!ini||!fim||fim<ini){ alert("Confira as datas do período."); return; }
+  const cols=[...document.querySelectorAll(".fer-col:checked")].map(i=>i.value);
+  if(!cols.length){ alert("Selecione ao menos um colaborador."); return; }
+  let n=0, pulados=0;
+  const d1=parseISO(fim);
+  for(let d=parseISO(ini); d<=d1; d.setDate(d.getDate()+1)){
+    const ds=isoOf(d);
+    cols.forEach(cid=>{
+      const k=cid+"|"+ds;
+      if(abonos[k] && !abonos[k].excluido){ pulados++; return; }
+      abonos[k]={tipo:"dia", min:0, motivo:"Férias", obs:"", _upd:Date.now()}; n++;
+    });
+  }
+  salvar(LS.abonos, abonos); closeAbono(); renderFolhaPonto();
+  alert(`Férias lançadas: ${n} dia(s) por colaborador somados. Dias que já tinham abono (${pulados}) não foram alterados.`);
 }
 function abonoSetTipo(t){ $("ab-tipo").value=t; $("ab-t-dia").classList.toggle("on",t==="dia"); $("ab-t-horas").classList.toggle("on",t==="horas"); $("ab-horas-wrap").style.display=(t==="horas")?"":"none"; }
 function closeAbono(){ const m=$("ocmodal2"); if(m){ m.style.display="none"; m.innerHTML=""; } }
